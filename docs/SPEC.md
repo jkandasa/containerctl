@@ -52,9 +52,10 @@ containerctl/
 │   ├── status.go
 │   ├── upgrade.go              # self-upgrade from GitHub releases
 │   ├── repull.go               # force-pull image and recreate a container
-│   ├── restart.go          # stop → remove → create → start
+│   ├── recreate.go         # stop → remove → create → start
+│   ├── restart.go          # stop → start (container is kept)
 │   ├── check_update.go     # update command; registry check; --apply/--follow
-│   ├── down.go
+│   ├── remove.go
 │   ├── logs.go
 │   ├── pull.go
 │   ├── stop.go             # transient stop (next apply restarts)
@@ -220,7 +221,7 @@ When `data_path` is not set, relative `env_file` paths are resolved against the 
 
 Inline file content for bind mounts. Requires a non-empty `data_path`; load fails otherwise.
 
-**Storage:** each top-level `files[].name` is written to `<data_path>/files/<name>` when a container is created or recreated (apply, restart, repull, update --apply, enable). YAML content is the source of truth: the host file is overwritten on every materialization.
+**Storage:** each top-level `files[].name` is written to `<data_path>/files/<name>` when a container is created or recreated (apply, recreate, repull, update --apply, enable). YAML content is the source of truth: the host file is overwritten on every materialization. `restart` does not rewrite these files.
 
 **Mounts:** each container `files:` entry becomes a bind mount:
 
@@ -291,12 +292,13 @@ All commands accept `-f, --file PATH` and `--runtime docker|podman` (overrides Y
 | `containerctl stack [PATH] [--unset]`                            | Set or show the default stack file for later commands (oc-project style). No args: print current path. With PATH: validate file exists, store absolute path. `--unset`: clear saved default. | 0 ok, 1 error |
 | `containerctl --version`                                         | Print binary version, build date, Go version, and OS/arch. No `version` subcommand. | 0 |
 | `containerctl apply [name...] [-l selector] [--dry-run] [--follow]` | Reconcile host to YAML. With names and/or `-l`/`--label`, only matching containers are affected (kubectl-style selectors on stack `labels:`: `KEY`, `!KEY`, `KEY=VALUE`, `KEY!=VALUE`; comma-separated AND). Orphaned containers/networks and unrelated network creation are skipped on partial apply; run without selectors for a full cleanup. Streams per-container status as each action completes. `--dry-run` shows the plan without making any changes. `--follow` streams logs after apply (requires exactly one selected container, not `--dry-run`, and attaches only if that container was actually created or recreated). | 0 ok, 1 error, 2 partial failure (apply); 0 no changes, 3 changes pending, 1 error (--dry-run) |
-| `containerctl status [name...] [-l selector]`                    | Show managed containers, their state, ports, created age, uptime, restarts, and sync status. Filter with names and/or `-l`. `--stats` adds live CPU/memory usage and a THROTTLE column (appears only when any container has been throttled). `-o json\|yaml` adds network IPs, mount paths, image digest/size, resource limits, timestamps in local timezone, and a `stats` object (present only with `--stats`) containing `cpu_percent`, `cpu_throttled_periods`, `cpu_throttled_time`, `cpu_throttled_time_ns`, `memory_used`, `memory_used_bytes`, and `memory_fail_count`. | 0 ok, 1 error                            |
+| `containerctl status [name...] [-l selector] [-p\|--port]`       | Show managed containers, their state, created age, uptime, restarts, and sync status. Filter with names and/or `-l`. The PORTS column is hidden unless `-p`/`--port`. `--stats` adds live CPU/memory usage and a THROTTLE column (appears only when any container has been throttled). `-o json\|yaml` adds ports, network IPs, mount paths, image digest/size, resource limits, timestamps in local timezone, and a `stats` object (present only with `--stats`) containing `cpu_percent`, `cpu_throttled_periods`, `cpu_throttled_time`, `cpu_throttled_time_ns`, `memory_used`, `memory_used_bytes`, and `memory_fail_count`. | 0 ok, 1 error                            |
 | `containerctl update [name...] [-l selector] [--apply] [--follow]` | Query the registry for updates. Names and/or `-l` limit which containers are checked. Semver tags: shows patch/minor and major updates separately. Floating tags: compares local vs remote digest. `--apply` pulls and recreates containers with patch/minor updates or digest changes. `--follow` streams logs after applying (requires `--apply` and exactly one selected container, and attaches only if that container was actually updated). Skips containers with `disabled: true`, `update_policy: manual`, or a persistent `disable`. | 0 ok, 1 error |
 | `containerctl repull <name> [--follow]`                          | Force-pull the image and recreate a container, bypassing the config hash. Use for floating tags (e.g. `:latest`). `--follow` streams logs after recreate. | 0 ok, 1 error                            |
-| `containerctl restart <name...> \| --all \| -l selector [--follow]` | Recreate containers from current config (stop, remove, create, start) without pulling. `--follow` streams logs after restart (single container only). | 0 ok, 1 error                            |
+| `containerctl recreate <name...> \| --all \| -l selector [--follow]` | Recreate containers from current config (stop, remove, create, start) without pulling. `--follow` streams logs after recreate (single container only). | 0 ok, 1 error                            |
+| `containerctl restart <name...> \| --all \| -l selector [--follow]` | Stop and start the existing container. Does not remove or recreate it. `--follow` streams logs after restart (single container only) and attaches only if that container was actually restarted; otherwise prints `Not following logs` and exits 0. Skips a persistently disabled container. | 0 ok, 1 error                            |
 | `containerctl pull [name...]`                                    | Pull images without reconciling. Skips containers with `disabled: true` in YAML.                                                          | 0 ok, 1 error                            |
-| `containerctl down [name...] [-l selector] [--all]`              | Stop and remove managed containers. With no names/labels, or with `--all` alone, the whole project (including managed containers no longer declared in the stack). Names and `-l` limit the set; `--all` does not widen a name or label filter. | 0 ok, 1 error                            |
+| `containerctl remove [name...] [-l selector] [--all]`            | Stop and remove managed containers. With no names/labels, or with `--all` alone, the whole project (including managed containers no longer declared in the stack). Names and `-l` limit the set; `--all` does not widen a name or label filter. | 0 ok, 1 error                            |
 | `containerctl stop <name...> \| --all \| -l selector`            | Stop containers; they stay on disk and restart on next apply. Requires at least one name, `-l`, or `--all`.                               | 0 ok, 1 error                            |
 | `containerctl start <name...> \| --all \| -l selector [--follow]` | Start stopped containers without reconciling. Refuses if persistently disabled — run `enable` first. `--follow` streams logs after start (single container only). | 0 ok, 1 error                            |
 | `containerctl disable <name...>`                                 | **Persistent** off. Stops the container and records it in the project state file. Survives reboots and `apply`. Container is not removed. | 0 ok, 1 error                            |
@@ -323,8 +325,9 @@ kubectl-style selection against each container's stack YAML `labels:` map. Match
 | `update` | Limits registry check and optional `--apply`; `--follow` needs exactly one selected container |
 | `start` | Requires at least one of: name(s), `-l`, or `--all` |
 | `stop` | Requires at least one of: name(s), `-l`, or `--all` |
-| `restart` | Requires at least one of: name(s), `-l`, or `--all` |
-| `down` | No names/`-l`, or `--all` alone, → entire project; otherwise only matching managed containers |
+| `restart` | Requires at least one of: name(s), `-l`, or `--all`. Stop and start; does not recreate |
+| `recreate` | Requires at least one of: name(s), `-l`, or `--all` |
+| `remove` | No names/`-l`, or `--all` alone, → entire project; otherwise only matching managed containers |
 
 **Commands without `-l`:** `pull`, `repull`, `disable`, `enable`, `logs`, `exec`, `cp`, `images`, `volumes`, `networks`, `prune`, `generate`, `stack`, `serve`, `upgrade`.
 
@@ -349,7 +352,7 @@ Rules:
 containerctl apply -l release,environment=production
 containerctl status -l app=frontend,environment!=development
 containerctl stop -l '!debug'
-containerctl restart web redis -l environment=production
+containerctl recreate web redis -l environment=production
 ```
 
 ### `generate`: importing existing containers
@@ -378,16 +381,17 @@ Omitted on purpose:
 
 Output is deterministic: containers, networks, ports, volumes and tmpfs paths are sorted, so regenerating an unchanged host produces a byte-identical file. `env:` values are copied verbatim and routinely contain credentials, which is why `-O` creates the file with mode `0600`; review before committing.
 
-### `restart` vs `repull` vs `apply` vs `update --apply`
+### `recreate` vs `restart` vs `repull` vs `apply` vs `update --apply`
 
 | Command          | Pulls image        | Recreates always | Hash-driven | Updates stack.yaml |
 | ---------------- | ------------------ | ---------------- | ----------- | ------------------ |
 | `apply`          | yes (new)          | no               | yes         | no                 |
 | `repull`         | yes (force)        | yes              | no          | no                 |
-| `restart`        | no                 | yes              | no          | no                 |
+| `recreate`       | no                 | yes              | no          | no                 |
+| `restart`        | no                 | no               | no          | no                 |
 | `update --apply` | yes (new tag/same) | yes              | no          | yes (patch only)   |
 
-Use `restart` when you want a clean container from the cached image without any network pull (e.g. after editing a mounted config file). Use `repull` when the image tag floats and you need the latest pull. Use `update --apply` for automated patch/minor version upgrades — it rewrites the image tag in stack.yaml before recreating so the change is persistent.
+Use `restart` to stop and start the same container (for example after a process wedge). Use `recreate` when you want a clean container from the cached image without any network pull (e.g. after editing a mounted config file). Use `repull` when the image tag floats and you need the latest pull. Use `update --apply` for automated patch/minor version upgrades — it rewrites the image tag in stack.yaml before recreating so the change is persistent.
 
 ### `update` update detection
 
@@ -473,6 +477,8 @@ Networks are printed similarly (`network <name>  created` / `network <name>  rem
 
 ### Output: `status` console format
 
+The PORTS column is omitted unless `-p`/`--port`. `-o json` and `-o yaml` include `ports` either way.
+
 ```
 NAME       STATE         IMAGE            CREATED   UPTIME    SYNC
 postgres   running       postgres:16      30d 2h    4d 2h     ok
@@ -502,7 +508,7 @@ State values: `running`, `stopped` (exited — apply will restart), `disabled` (
 | Label                       | Value            | Purpose                                                                                             |
 | --------------------------- | ---------------- | --------------------------------------------------------------------------------------------------- |
 | `containerctl.managed`      | `true`           | Marks a container as owned by containerctl. Anything without this label is never touched.           |
-| `containerctl.project`      | `<project>`      | Namespace key. `status`/`down`/`apply` filter by this.                                              |
+| `containerctl.project`      | `<project>`      | Namespace key. `status`/`remove`/`apply` filter by this.                                            |
 | `containerctl.name`         | `<logical-name>` | Stable logical id (the YAML name, not the full container name).                                     |
 | `containerctl.config-hash`  | `sha256:<hex>`   | Hash of the normalized container spec. Drives recreate decisions.                                   |
 | `containerctl.spec-version` | `1`              | Schema version of the labels themselves. Lets us migrate later.                                     |
@@ -1099,7 +1105,7 @@ Allowed commands:
 | `update [name...] [--apply] [--follow]` | subprocess |
 | `clear` | built-in: sends `{"type":"clear"}` |
 | `disable <name...>` | subprocess |
-| `down [name...] [--all]` | subprocess |
+| `remove [name...] [--all]` | subprocess |
 | `edit` | built-in: sends `{"type":"edit","data":"<path>"}` |
 | `enable <name...> [--follow]` | subprocess |
 | `exec <name> [cmd...]` | see below |
@@ -1112,9 +1118,10 @@ Allowed commands:
 | `prune [--images] [--volumes] [--networks] [--all] [--dry-run] [--force]` | subprocess |
 | `pull [name...]` | subprocess |
 | `repull <name> [--follow]` | subprocess |
+| `recreate <name...> \| --all [--follow]` | subprocess |
 | `restart <name...> \| --all [--follow]` | subprocess |
 | `start <name...> \| --all [--follow]` | subprocess |
-| `status [name...]` | subprocess |
+| `status [name...] [-p\|--port]` | subprocess |
 | `stop <name...> \| --all` | subprocess |
 | `use <path>` | built-in: updates session's active file |
 | `volumes [--unused] [--size]` | subprocess |

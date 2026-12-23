@@ -30,9 +30,9 @@
 
     // All known containerctl commands for tab completion.
     const ALL_CMDS = [
-      'apply', 'clear', 'cp', 'diff', 'disable', 'down',
+      'apply', 'clear', 'cp', 'diff', 'disable',
       'edit', 'enable', 'exec', 'generate', 'help', 'images', 'logs', 'networks',
-      'prune', 'pull', 'repull', 'restart', 'start', 'status', 'stop', 'update',
+      'prune', 'pull', 'recreate', 'remove', 'repull', 'restart', 'start', 'status', 'stop', 'update',
       'use', 'volumes',
     ];
 
@@ -43,7 +43,8 @@
       'cp':       ['--archive', '--follow-link', '--overwrite', '--quiet'],
       'diff':     [],
       'disable':  [],
-      'down':     ['--all'],
+      'recreate': ['--all', '--follow'],
+      'remove':   ['--all'],
       'edit':     [],
       'enable':   [],
       'exec':     [],
@@ -57,7 +58,7 @@
       'repull':   [],
       'restart':  ['--all', '--follow'],
       'start':    ['--all', '--follow'],
-      'status':   ['--stats', '--watch', '--interval'],
+      'status':   ['--port', '--stats', '--watch', '--interval'],
       'stop':     ['--all'],
       'update':   ['--apply', '--follow'],
       'use':      [],

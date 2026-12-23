@@ -28,12 +28,14 @@ var (
 		RunE:  runStatus,
 	}
 	flagStats         bool
+	flagStatusPorts   bool
 	flagWatch         bool
 	flagWatchInterval time.Duration
 )
 
 func init() {
 	rootCmd.AddCommand(statusCmd)
+	statusCmd.Flags().BoolVarP(&flagStatusPorts, "port", "p", false, "show the PORTS column")
 	statusCmd.Flags().BoolVar(&flagStats, "stats", false, "show live CPU and memory usage (adds ~1-2s)")
 	statusCmd.Flags().BoolVarP(&flagWatch, "watch", "w", false, "refresh status repeatedly")
 	statusCmd.Flags().DurationVar(&flagWatchInterval, "interval", 2*time.Second, "refresh interval (used with --watch), e.g. 500ms, 5s, 1m")
@@ -291,7 +293,7 @@ func renderStatus(ctx context.Context, runtime rt.Runtime, stack *config.Stack, 
 		fmt.Fprintf(w, "Every %s: containerctl status          %s\n\n",
 			flagWatchInterval, time.Now().Format("2006-01-02 15:04:05"))
 	}
-	render.Status(w, entries, render.Format(flagOutput), colors())
+	render.Status(w, entries, render.Format(flagOutput), colors(), flagStatusPorts)
 	return nil
 }
 

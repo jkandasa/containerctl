@@ -178,18 +178,18 @@ type StatusEntry struct {
 	Note          string          `json:"note,omitempty"           yaml:"note,omitempty"`
 }
 
-func Status(w io.Writer, entries []StatusEntry, format Format, colors Colors) {
+func Status(w io.Writer, entries []StatusEntry, format Format, colors Colors, showPorts bool) {
 	switch format {
 	case FormatJSON:
 		_ = JSON(w, entries, colors)
 	case FormatYAML:
 		_ = YAML(w, entries, colors)
 	default:
-		renderStatusText(w, entries, colors)
+		renderStatusText(w, entries, colors, showPorts)
 	}
 }
 
-func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
+func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors, showPorts bool) {
 	// compute dynamic column widths from data
 	nameW, imageW, portsW, restartsW := len("NAME"), len("IMAGE"), len("PORTS"), len("RESTARTS")
 	for _, e := range entries {
@@ -199,8 +199,10 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 		if n := len(e.Image); n > imageW {
 			imageW = n
 		}
-		if n := len(textPorts(e.Ports)); n > portsW {
-			portsW = n
+		if showPorts {
+			if n := len(textPorts(e.Ports)); n > portsW {
+				portsW = n
+			}
 		}
 		if n := len(textRestarts(e.RestartCount, e.LastRestart)); n > restartsW {
 			restartsW = n
@@ -232,6 +234,15 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 	const stateW, createdW, uptimeW, syncW, cpuW, memW = 14, 10, 10, 5, 7, 10
 	c := colors
 
+	// PORTS is omitted unless status --port/-p is set. The cell includes the
+	// trailing column gap so a hidden column does not leave a double space.
+	portCell := func(text string) string {
+		if !showPorts {
+			return ""
+		}
+		return fmt.Sprintf("%-*s  ", portsW, text)
+	}
+
 	// pre-compute throttle strings once for column-width pass and render pass
 	throttleTexts := make([]string, len(entries))
 	throttleW := len("THROTTLE")
@@ -248,17 +259,17 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 	var headerLine string
 	switch {
 	case hasStats && hasThrottle:
-		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s",
-			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portsW, "PORTS",
+		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %s%-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s",
+			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portCell("PORTS"),
 			createdW, "CREATED", uptimeW, "UPTIME", restartsW, "RESTARTS", cpuW, "CPU", memW, "MEM",
 			throttleW, "THROTTLE", syncW, "SYNC", "NOTE")
 	case hasStats:
-		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s",
-			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portsW, "PORTS",
+		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %s%-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s",
+			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portCell("PORTS"),
 			createdW, "CREATED", uptimeW, "UPTIME", restartsW, "RESTARTS", cpuW, "CPU", memW, "MEM", syncW, "SYNC", "NOTE")
 	default:
-		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s",
-			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portsW, "PORTS",
+		headerLine = fmt.Sprintf("%-*s  %-*s  %-*s  %s%-*s  %-*s  %-*s  %-*s  %s",
+			nameW, "NAME", imageW, "IMAGE", stateW, "STATE", portCell("PORTS"),
 			createdW, "CREATED", uptimeW, "UPTIME", restartsW, "RESTARTS", syncW, "SYNC", "NOTE")
 	}
 	fmt.Fprintln(w, headerLine)
@@ -307,11 +318,11 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 			if throttle != "-" {
 				throttleColor = c.Yellow
 			}
-			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s%-*s%s  %s%-*s%s  %s\n",
+			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %s%-*s  %-*s  %-*s  %-*s  %-*s  %s%-*s%s  %s%-*s%s  %s\n",
 				nameW, e.Name,
 				imageW, e.Image,
 				stateColor, stateW, e.State, c.Reset,
-				portsW, textPorts(e.Ports),
+				portCell(textPorts(e.Ports)),
 				createdW, created,
 				uptimeW, uptime,
 				restartsW, textRestarts(e.RestartCount, e.LastRestart),
@@ -321,11 +332,11 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 				syncColor, syncW, e.Sync, c.Reset,
 				e.Note)
 		case hasStats:
-			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %-*s  %-*s  %-*s  %-*s  %-*s  %-*s  %s%-*s%s  %s\n",
+			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %s%-*s  %-*s  %-*s  %-*s  %-*s  %s%-*s%s  %s\n",
 				nameW, e.Name,
 				imageW, e.Image,
 				stateColor, stateW, e.State, c.Reset,
-				portsW, textPorts(e.Ports),
+				portCell(textPorts(e.Ports)),
 				createdW, created,
 				uptimeW, uptime,
 				restartsW, textRestarts(e.RestartCount, e.LastRestart),
@@ -334,11 +345,11 @@ func renderStatusText(w io.Writer, entries []StatusEntry, colors Colors) {
 				syncColor, syncW, e.Sync, c.Reset,
 				e.Note)
 		default:
-			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %-*s  %-*s  %-*s  %-*s  %s%-*s%s  %s\n",
+			fmt.Fprintf(w, "%-*s  %-*s  %s%-*s%s  %s%-*s  %-*s  %-*s  %s%-*s%s  %s\n",
 				nameW, e.Name,
 				imageW, e.Image,
 				stateColor, stateW, e.State, c.Reset,
-				portsW, textPorts(e.Ports),
+				portCell(textPorts(e.Ports)),
 				createdW, created,
 				uptimeW, uptime,
 				restartsW, textRestarts(e.RestartCount, e.LastRestart),

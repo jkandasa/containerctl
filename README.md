@@ -8,7 +8,7 @@ Compose is good at bringing a whole stack up. It is weak at drift, per-container
 
 - `status` and `apply --dry-run` show what is out of sync before anything changes.
 - Only a container whose config hash changed is recreated. Identical config is skipped.
-- `update` checks the registry; `--apply` can move patch/minor tags. You can `apply`, `restart`, or `update` one name.
+- `update` checks the registry; `--apply` can move patch/minor tags. You can `apply`, `recreate`, or `update` one name.
 - Unmanaged containers are invisible. Only objects labeled `containerctl.managed=true` are touched.
 
 Full design: [docs/SPEC.md](docs/SPEC.md).
@@ -65,12 +65,13 @@ containerctl status
 | Command | What it does |
 |---|---|
 | `apply [name...]` | Reconcile the host to YAML. `--dry-run` prints the plan (exit 3 if changes). `--follow` streams logs after a single container is created or recreated. |
-| `status [name...]` | Image, state, ports, age, uptime, restarts, sync. `-w/--watch` (default 2s, `--interval`). `--stats` adds live CPU/memory. |
+| `status [name...]` | Image, state, age, uptime, restarts, sync. The PORTS column is hidden unless `-p`/`--port`. `-w/--watch` (default 2s, `--interval`). `--stats` adds live CPU/memory. |
 | `update [name...]` | Check the registry for newer tags or digest changes. `--apply` pulls patch/minor and digest updates and rewrites `stack.yaml`. Major bumps are listed only. `--follow` needs `--apply` and one container. |
 | `repull <name>` | Force-pull the image and recreate, ignoring the config hash. |
-| `restart <name...>` | Recreate from current config. No pull. Needs names, `-l`, or `--all`. |
+| `recreate <name...>` | Recreate from current config (stop, remove, create, start). No pull. Needs names, `-l`, or `--all`. |
+| `restart <name...>` | Stop and start the existing container. Does not recreate it. Needs names, `-l`, or `--all`. `--follow` attaches only if it was restarted. |
 | `pull [name...]` | Pull images. No reconcile. |
-| `down [name...]` | Stop and remove. No names or `-l`, or `--all` alone, means the whole project (including managed containers no longer in the stack). Names and `-l` limit the set; `--all` does not widen them. |
+| `remove [name...]` | Stop and remove. No names or `-l`, or `--all` alone, means the whole project (including managed containers no longer in the stack). Names and `-l` limit the set; `--all` does not widen them. |
 | `stop <name...>` | Stop. Stays on disk; next `apply` starts it. Needs names, `-l`, or `--all`. |
 | `start <name...>` | Start a stopped container. Needs names, `-l`, or `--all`. |
 | `disable <name...>` | Persistent off (state file). Survives reboot and `apply`. |
@@ -87,7 +88,7 @@ containerctl status
 | `serve` | Browser terminal. See [Web terminal](#web-terminal). |
 | `upgrade` | Replace this binary from GitHub. `--version TAG`, `--check`. CLI only. |
 
-`apply`, `status`, `update`, `start`, `stop`, `restart`, and `down` accept `-l/--label`. `--follow` on `apply`, `update`, `repull`, `restart`, `start`, and `enable` needs exactly one selected container.
+`apply`, `status`, `update`, `start`, `stop`, `restart`, `recreate`, and `remove` accept `-l/--label`. `--follow` on `apply`, `update`, `repull`, `recreate`, `restart`, `start`, and `enable` needs exactly one selected container.
 
 **Global flags:** `-f/--file` (see [Stack file](#stack-file)), `--runtime docker|podman`, `--socket PATH`, `-o console|json|yaml`, `--no-color` (also `NO_COLOR`), `--version`, `--project`.
 
@@ -125,7 +126,7 @@ Comma-separated terms and repeated `-l` are AND. Names plus `-l` are the interse
 containerctl apply -l release,environment=production
 containerctl status -l app=frontend,environment!=development
 containerctl stop -l '!release'
-containerctl restart web redis -l environment=production
+containerctl recreate web redis -l environment=production
 ```
 
 Partial `apply` (names and/or `-l`) does not remove orphaned containers or networks.
@@ -239,7 +240,7 @@ serve:
 
 ## Structured output
 
-`-o json` and `-o yaml` (2-space indent) add fields the console table hides: image digest and size, network IPs, mounts, resource limits, timestamps in the host timezone (`created_at`, `started_at`, `last_restart`). `status --stats` adds a `stats` object (`cpu_percent`, throttle counters, `memory_used`). Zero throttle/fail values are omitted. `images`, `volumes`, and `networks` include the containers attached to each object. `volumes --size` adds byte size (`-1` if the driver does not report).
+`-o json` and `-o yaml` (2-space indent) add fields the console table hides: image digest and size, network IPs, mounts, resource limits, timestamps in the host timezone (`created_at`, `started_at`, `last_restart`), and `ports` (the console PORTS column needs `-p`/`--port`). `status --stats` adds a `stats` object (`cpu_percent`, throttle counters, `memory_used`). Zero throttle/fail values are omitted. `images`, `volumes`, and `networks` include the containers attached to each object. `volumes --size` adds byte size (`-1` if the driver does not report).
 
 ## Other runtimes
 

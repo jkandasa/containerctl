@@ -10,9 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `down --all`: stop and remove every managed container in the project. Same result as `down` with no names or `-l`, including containers no longer declared in the stack. Names and `-l` still limit the set.
+- `restart`: stop and start an existing container. The container is not removed or recreated. Needs a name, `-l`, or `--all`. `--follow` streams logs after restart (one container) and attaches only if that container was actually restarted.
+- `status -p` / `--port`: show the PORTS column. Hidden by default. `-o json` and `-o yaml` still include `ports`.
 
 ### Changed
+- `down` is renamed to `remove`. No names or `-l`, or `--all` alone, stops and removes every managed container in the project, including ones no longer declared in the stack. Names and `-l` still limit the set; `--all` does not widen them.
+- Recreating a container from the current config (stop, remove, create, start, no pull) is now `recreate`. `--follow` still needs one container.
 - The stack key for a registry credential file is `authfile`, matching podman, buildah, and skopeo `--authfile` (`auth.json` or Docker `config.json`). `auth_file` is still accepted.
 
 ### Fixed

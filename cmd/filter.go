@@ -22,10 +22,10 @@ func addLabelFlag(cmd *cobra.Command) {
 type labelOp int
 
 const (
-	labelOpEq labelOp = iota // KEY=VALUE
-	labelOpNeq               // KEY!=VALUE
-	labelOpExists            // KEY  (key must be present)
-	labelOpNotExists         // !KEY (key must be absent)
+	labelOpEq        labelOp = iota // KEY=VALUE
+	labelOpNeq                      // KEY!=VALUE
+	labelOpExists                   // KEY  (key must be present)
+	labelOpNotExists                // !KEY (key must be absent)
 )
 
 // labelSelector is one term of a label filter.
@@ -150,8 +150,8 @@ func containerMatchesLabels(c *config.Container, sels []labelSelector) bool {
 //	names              positional args (optional)
 //	labelSpecs         -l/--label selectors (optional, AND)
 //	requireSelect      when true, at least one of names, labels, or all must be
-//	                   set (start/stop/restart). When false, no selectors means
-//	                   "entire project" (apply/down/status).
+//	                   set (start/stop/restart/recreate). When false, no selectors means
+//	                   "entire project" (apply/remove/status).
 //	all                --all: start from every declared container in the stack
 //	allowUnknownNames  when true, names missing from the stack are kept as-is
 //	                   if no label filter is active (status orphans). Unknown
